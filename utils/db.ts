@@ -3,6 +3,21 @@ import { socket, BACKEND_URL } from './socket';
 import { Match, Series, PersistentTeam, CommunityPost, Notification } from '../types';
 import { extractPlayerStatsFromMatch, aggregateCareerStats, CareerStats, PlayerMatchStats } from './playerStats';
 
+// ─── Authenticated Fetch Helper ──────────────────────────────────────────────
+// Automatically attaches the current Supabase JWT Bearer token to every
+// protected backend request so user identity is verified server-side.
+async function authFetch(url: string, options: RequestInit = {}): Promise<Response> {
+    const { data: { session } } = await supabase.auth.getSession();
+    const headers = new Headers(options.headers || {});
+    if (options.body && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+    }
+    if (session?.access_token) {
+        headers.set('Authorization', `Bearer ${session.access_token}`);
+    }
+    return fetch(url, { ...options, headers });
+}
+
 // ─── User Profile ────────────────────────────────────────────────────────────
 
 export interface DBUserProfile {
@@ -15,7 +30,7 @@ export interface DBUserProfile {
 
 export async function loadProfile(userId: string): Promise<DBUserProfile | null> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/profile?userId=${userId}`);
+        const res = await authFetch(`${BACKEND_URL}/api/profile?userId=${encodeURIComponent(userId)}`);
         if (!res.ok) return null;
         return await res.json();
     } catch { return null; }
@@ -23,9 +38,8 @@ export async function loadProfile(userId: string): Promise<DBUserProfile | null>
 
 export async function saveProfile(userId: string, profile: { name: string; email: string; avatar: string; mobileNo?: string }) {
     try {
-        await fetch(`${BACKEND_URL}/api/profile`, {
+        await authFetch(`${BACKEND_URL}/api/profile`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ userId, profile })
         });
     } catch (e: any) { console.error('Error saving profile:', e.message); }
@@ -33,7 +47,7 @@ export async function saveProfile(userId: string, profile: { name: string; email
 
 export async function loadProfileByMobile(mobileNo: string): Promise<DBUserProfile | null> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/profile/by-mobile/${mobileNo}`);
+        const res = await authFetch(`${BACKEND_URL}/api/profile/by-mobile/${encodeURIComponent(mobileNo)}`);
         if (!res.ok) return null;
         return await res.json();
     } catch { return null; }
@@ -43,7 +57,7 @@ export async function loadProfileByMobile(mobileNo: string): Promise<DBUserProfi
 
 export async function loadMatches(userId: string): Promise<Match[]> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/matches?userId=${userId}`);
+        const res = await authFetch(`${BACKEND_URL}/api/matches?userId=${encodeURIComponent(userId)}`);
         if (!res.ok) return [];
         return await res.json();
     } catch { return []; }
@@ -51,9 +65,8 @@ export async function loadMatches(userId: string): Promise<Match[]> {
 
 export async function saveMatch(userId: string, match: Match) {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/match`, {
+        const res = await authFetch(`${BACKEND_URL}/api/match`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ userId, match })
         });
         if (!res.ok) throw new Error('API Error');
@@ -64,13 +77,13 @@ export async function saveMatch(userId: string, match: Match) {
 
 export async function deleteMatch(matchId: string) {
     try {
-        await fetch(`${BACKEND_URL}/api/match/${matchId}`, { method: 'DELETE' });
+        await authFetch(`${BACKEND_URL}/api/match/${encodeURIComponent(matchId)}`, { method: 'DELETE' });
     } catch (e: any) { console.error('Error deleting match:', e.message); }
 }
 
 export async function deleteTournament(tournamentId: string) {
     try {
-        await fetch(`${BACKEND_URL}/api/tournament/${tournamentId}`, { method: 'DELETE' });
+        await authFetch(`${BACKEND_URL}/api/tournament/${encodeURIComponent(tournamentId)}`, { method: 'DELETE' });
     } catch (e: any) { console.error('Error deleting tournament:', e.message); }
 }
 
@@ -78,7 +91,7 @@ export async function deleteTournament(tournamentId: string) {
 
 export async function loadActiveSeries(userId: string): Promise<Series | null> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/series/active?userId=${userId}`);
+        const res = await authFetch(`${BACKEND_URL}/api/series/active?userId=${encodeURIComponent(userId)}`);
         if (!res.ok) return null;
         return await res.json();
     } catch { return null; }
@@ -86,7 +99,7 @@ export async function loadActiveSeries(userId: string): Promise<Series | null> {
 
 export async function loadCompletedSeries(userId: string): Promise<Series[]> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/series/completed?userId=${userId}`);
+        const res = await authFetch(`${BACKEND_URL}/api/series/completed?userId=${encodeURIComponent(userId)}`);
         if (!res.ok) return [];
         return await res.json();
     } catch { return []; }
@@ -94,9 +107,8 @@ export async function loadCompletedSeries(userId: string): Promise<Series[]> {
 
 export async function saveSeries(userId: string, series: Series) {
     try {
-        await fetch(`${BACKEND_URL}/api/series`, {
+        await authFetch(`${BACKEND_URL}/api/series`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ userId, series })
         });
     } catch (e: any) { console.error('Error saving series:', e.message); }
@@ -104,7 +116,7 @@ export async function saveSeries(userId: string, series: Series) {
 
 export async function deleteActiveSeries(seriesId: string) {
     try {
-        await fetch(`${BACKEND_URL}/api/series/${seriesId}/complete`, { method: 'PUT' });
+        await authFetch(`${BACKEND_URL}/api/series/${encodeURIComponent(seriesId)}/complete`, { method: 'PUT' });
     } catch (e: any) { console.error('Error updating series status:', e.message); }
 }
 
@@ -112,7 +124,7 @@ export async function deleteActiveSeries(seriesId: string) {
 
 export async function loadTeams(userId: string): Promise<PersistentTeam[]> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/teams?userId=${userId}`);
+        const res = await authFetch(`${BACKEND_URL}/api/teams?userId=${encodeURIComponent(userId)}`);
         if (!res.ok) return [];
         return await res.json();
     } catch { return []; }
@@ -120,9 +132,8 @@ export async function loadTeams(userId: string): Promise<PersistentTeam[]> {
 
 export async function saveTeam(userId: string, team: PersistentTeam) {
     try {
-        await fetch(`${BACKEND_URL}/api/team`, {
+        await authFetch(`${BACKEND_URL}/api/team`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ userId, team })
         });
     } catch (e: any) { console.error('Error saving team:', e.message); }
@@ -130,15 +141,14 @@ export async function saveTeam(userId: string, team: PersistentTeam) {
 
 export async function deleteTeam(teamId: string) {
     try {
-        await fetch(`${BACKEND_URL}/api/team/${teamId}`, { method: 'DELETE' });
+        await authFetch(`${BACKEND_URL}/api/team/${encodeURIComponent(teamId)}`, { method: 'DELETE' });
     } catch (e: any) { console.error('Error deleting team:', e.message); }
 }
 
 export async function joinTeam(teamId: string, profile: { id: string, name: string, avatar: string, mobileNo?: string }) {
     try {
-        await fetch(`${BACKEND_URL}/api/team/${teamId}/join`, {
+        await authFetch(`${BACKEND_URL}/api/team/${encodeURIComponent(teamId)}/join`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ profile })
         });
     } catch (e: any) { console.error('Error joining team:', e.message); }
@@ -202,9 +212,8 @@ export async function syncPlayersFromMatches(userId: string, allMatches: Match[]
 
     if (upsertRows.length === 0) return;
     try {
-        await fetch(`${BACKEND_URL}/api/players/sync`, {
+        await authFetch(`${BACKEND_URL}/api/players/sync`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ upsertRows })
         });
     } catch (e: any) { console.error('Error syncing players:', e.message); }
@@ -212,7 +221,7 @@ export async function syncPlayersFromMatches(userId: string, allMatches: Match[]
 
 export async function loadAllPlayers(userId: string): Promise<DBPlayer[]> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/players?userId=${userId}`);
+        const res = await authFetch(`${BACKEND_URL}/api/players?userId=${encodeURIComponent(userId)}`);
         if (!res.ok) throw new Error('API Error');
         return await res.json();
     } catch (e) { return []; }
@@ -220,7 +229,7 @@ export async function loadAllPlayers(userId: string): Promise<DBPlayer[]> {
 
 export async function loadPlayerById(userId: string, playerId: string): Promise<DBPlayer | null> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/player/${playerId}?userId=${userId}`);
+        const res = await authFetch(`${BACKEND_URL}/api/player/${encodeURIComponent(playerId)}?userId=${encodeURIComponent(userId)}`);
         if (!res.ok) return null;
         return await res.json();
     } catch { return null; }
@@ -232,9 +241,8 @@ import { Tournament } from '../types';
 
 export async function saveTournament(userId: string, tournament: Tournament) {
     try {
-        await fetch(`${BACKEND_URL}/api/tournament`, {
+        await authFetch(`${BACKEND_URL}/api/tournament`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ userId, tournament })
         });
     } catch (e: any) { console.error('Error saving tournament:', e.message); }
@@ -242,7 +250,7 @@ export async function saveTournament(userId: string, tournament: Tournament) {
 
 export async function loadTournaments(userId: string): Promise<Tournament[]> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/tournaments?userId=${userId}`);
+        const res = await authFetch(`${BACKEND_URL}/api/tournaments?userId=${encodeURIComponent(userId)}`);
         if (!res.ok) return [];
         return await res.json();
     } catch { return []; }
@@ -256,7 +264,7 @@ export async function pushLiveScore(matchId: string, userId: string, matchData: 
 
 export async function loadLiveScore(matchId: string): Promise<Match | null> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/live/${matchId}`);
+        const res = await fetch(`${BACKEND_URL}/api/live/${encodeURIComponent(matchId)}`);
         if (!res.ok) return null;
         return await res.json();
     } catch { return null; }
@@ -264,7 +272,7 @@ export async function loadLiveScore(matchId: string): Promise<Match | null> {
 
 export async function removeLiveScore(matchId: string) {
     try {
-        await fetch(`${BACKEND_URL}/api/live/${matchId}`, { method: 'DELETE' });
+        await authFetch(`${BACKEND_URL}/api/live/${encodeURIComponent(matchId)}`, { method: 'DELETE' });
     } catch (e: any) { console.error('Error removing live score:', e.message); }
 }
 
@@ -280,9 +288,8 @@ export async function loadCommunityPosts(): Promise<CommunityPost[]> {
 
 export async function saveCommunityPost(post: CommunityPost) {
     try {
-        await fetch(`${BACKEND_URL}/api/community`, {
+        await authFetch(`${BACKEND_URL}/api/community`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ post })
         });
     } catch (e: any) { console.error('Error saving post:', e.message); }
@@ -290,9 +297,8 @@ export async function saveCommunityPost(post: CommunityPost) {
 
 export async function updatePostStatus(postId: string, status: 'OPEN' | 'ACCEPTED') {
     try {
-        await fetch(`${BACKEND_URL}/api/community/${postId}/status`, {
+        await authFetch(`${BACKEND_URL}/api/community/${encodeURIComponent(postId)}/status`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ status })
         });
     } catch (e: any) { console.error('Error updating post status:', e.message); }
@@ -300,7 +306,7 @@ export async function updatePostStatus(postId: string, status: 'OPEN' | 'ACCEPTE
 
 export async function loadNotifications(userId: string): Promise<Notification[]> {
     try {
-        const res = await fetch(`${BACKEND_URL}/api/notifications?userId=${userId}`);
+        const res = await authFetch(`${BACKEND_URL}/api/notifications?userId=${encodeURIComponent(userId)}`);
         if (!res.ok) return [];
         return await res.json();
     } catch { return []; }
@@ -308,9 +314,8 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
 
 export async function saveNotification(notification: Notification) {
     try {
-        await fetch(`${BACKEND_URL}/api/notification`, {
+        await authFetch(`${BACKEND_URL}/api/notification`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ notification })
         });
     } catch (e: any) { console.error('Error saving notification:', e.message); }
@@ -318,6 +323,6 @@ export async function saveNotification(notification: Notification) {
 
 export async function markNotificationRead(notificationId: string) {
     try {
-        await fetch(`${BACKEND_URL}/api/notification/${notificationId}/read`, { method: 'PUT' });
+        await authFetch(`${BACKEND_URL}/api/notification/${encodeURIComponent(notificationId)}/read`, { method: 'PUT' });
     } catch (e: any) { console.error('Error logging notification read:', e.message); }
 }

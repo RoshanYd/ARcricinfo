@@ -7,7 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 # Copy backend application source
-COPY server.ts tsconfig.json ./
+COPY server.ts security.ts tsconfig.json ./
 
 EXPOSE 4000
 

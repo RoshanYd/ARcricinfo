@@ -4,7 +4,7 @@ import { MatchSetup } from './components/MatchSetup';
 import { MatchDashboard } from './components/MatchDashboard';
 import { LiveScorer } from './components/LiveScorer';
 import { AnimationOverlay } from './components/AnimationOverlay';
-import { AuthScreen } from './components/AuthScreen';
+import { AuthScreen, type AuthMode } from './components/AuthScreen';
 import { PlayersView } from './components/PlayersView';
 import { PlayerProfileView } from './components/PlayerProfileView';
 import { CommunityBoard } from './components/CommunityBoard';
@@ -21,12 +21,13 @@ import { MatchAnalytics } from './components/MatchAnalytics';
 import { BallTimeline } from './components/BallTimeline';
 import { ToastProvider, useToast } from './components/Toast';
 import { determineManOfTheMatch } from './utils/cricketLogic';
-import { supabase } from './utils/supabase';
+import { supabase, AUTH_STORAGE_KEY } from './utils/supabase';
+import { evaluatePasswordStrength } from './utils/authSecurity';
 import { loadProfile, saveProfile, loadMatches, saveMatch, deleteMatch, loadActiveSeries, loadCompletedSeries, saveSeries, syncPlayersFromMatches, loadAllPlayers, DBPlayer, saveTournament, loadTournaments, deleteTournament, pushLiveScore, removeLiveScore, loadTeams, saveTeam, deleteTeam, joinTeam } from './utils/db';
 import { processMatchResult } from './utils/tournamentLogic';
-import { socket } from './utils/socket';
+import { socket, setSocketAuthToken } from './utils/socket';
 import { NotificationsView } from './components/NotificationsView';
-import { History, Trophy, ChevronLeft, ChevronRight, Search, Menu, X, Users, Activity, User, LogIn, LogOut, Camera, Upload, Info, Mail, Layers, Star, PlayCircle, Flag, Filter, Calendar, Zap, Loader2, Trash2, Edit3, Target, Bell, Palette, Check } from 'lucide-react';
+import { History, Trophy, ChevronLeft, ChevronRight, Search, Menu, X, Users, Activity, User, LogIn, LogOut, Camera, Upload, Info, Mail, Layers, Star, PlayCircle, Flag, Filter, Calendar, Zap, Loader2, Trash2, Edit3, Target, Bell, Palette, Check, ShieldCheck, KeyRound, Lock } from 'lucide-react';
 
 // --- CONFIGURATION ---
 const LOGO_URL = "https://i.postimg.cc/fRdWdn9t/20251127-224320.png";
@@ -305,11 +306,31 @@ const ComingSoonView = ({ title, icon: Icon }: { title: string, icon: any }) => 
     </div>
 );
 
-const ProfileView = ({ userProfile, dbPlayers, onViewStats, onSave, onLogout }: { userProfile: UserProfile | null, dbPlayers: DBPlayer[], onViewStats: (p: DBPlayer) => void, onSave: (p: UserProfile) => void, onLogout: () => void }) => {
+const ProfileView = ({
+    userProfile,
+    dbPlayers,
+    authMeta,
+    onViewStats,
+    onSave,
+    onLogout
+}: {
+    userProfile: UserProfile | null,
+    dbPlayers: DBPlayer[],
+    authMeta?: { providers: string[]; emailVerified: boolean; lastSignInAt?: string } | null,
+    onViewStats: (p: DBPlayer) => void,
+    onSave: (p: UserProfile) => void,
+    onLogout: (scope?: 'local' | 'global') => void
+}) => {
+    const toast = useToast();
     const [isEditing, setIsEditing] = useState(!userProfile);
     const [name, setName] = useState(userProfile?.name || '');
     const [email, setEmail] = useState(userProfile?.email || '');
     const [avatarPreview, setAvatarPreview] = useState(userProfile?.avatar || '');
+    const [showSecurityPanel, setShowSecurityPanel] = useState(false);
+    const [newPassword, setNewPassword] = useState('');
+    const [confirmNewPassword, setConfirmNewPassword] = useState('');
+    const [updatingPassword, setUpdatingPassword] = useState(false);
+    const passwordCheck = evaluatePasswordStrength(newPassword);
 
     useEffect(() => {
         if (userProfile && !isEditing) {
@@ -337,10 +358,34 @@ const ProfileView = ({ userProfile, dbPlayers, onViewStats, onSave, onLogout }: 
         if (userProfile) setIsEditing(false);
     };
 
+    const handlePasswordUpdate = async () => {
+        if (!passwordCheck.isValid) {
+            toast(passwordCheck.errors[0] || 'Password is not strong enough', 'error');
+            return;
+        }
+        if (newPassword !== confirmNewPassword) {
+            toast('Passwords do not match', 'error');
+            return;
+        }
+        setUpdatingPassword(true);
+        try {
+            const { error } = await supabase.auth.updateUser({ password: newPassword });
+            if (error) throw error;
+            toast('Password updated & hashed securely!', 'success');
+            setNewPassword('');
+            setConfirmNewPassword('');
+            setShowSecurityPanel(false);
+        } catch (err: any) {
+            toast(err.message || 'Failed to update password', 'error');
+        } finally {
+            setUpdatingPassword(false);
+        }
+    };
+
     if (userProfile && !isEditing) {
         return (
             <div className="max-w-md mx-auto bg-white rounded-xl shadow-lg border border-secondary/30 p-8 animate-fade-in mt-10">
-                <div className="text-center mb-8 relative">
+                <div className="text-center mb-6 relative">
                     <button onClick={() => setIsEditing(true)} className="absolute right-0 top-0 text-accent hover:text-blue-700 bg-blue-50 p-2 rounded-full transition-colors">
                         <Edit3 className="w-5 h-5" />
                     </button>
@@ -348,14 +393,28 @@ const ProfileView = ({ userProfile, dbPlayers, onViewStats, onSave, onLogout }: 
                         <img src={userProfile.avatar} alt={userProfile.name} className="w-full h-full object-cover" />
                     </div>
                     <h2 className="text-2xl font-bold text-gray-900">{userProfile.name}</h2>
-                    <p className="text-gray-500">{userProfile.email}</p>
+                    <p className="text-gray-500 text-sm">{userProfile.email}</p>
+                    {authMeta && (
+                        <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3">
+                            {authMeta.emailVerified && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 border border-emerald-500/30">
+                                    <ShieldCheck className="w-3 h-3" /> Verified
+                                </span>
+                            )}
+                            {authMeta.providers.map((p) => (
+                                <span key={p} className="inline-flex items-center gap-1 text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 border border-blue-500/20">
+                                    {p}
+                                </span>
+                            ))}
+                        </div>
+                    )}
                 </div>
 
                 {(() => {
                     const userStats = dbPlayers.find(p => p.name.toLowerCase() === userProfile.name.toLowerCase());
                     if (userStats) {
                         return (
-                            <div className="bg-gray-50 p-4 rounded-lg mb-6 border border-gray-200">
+                            <div className="bg-gray-50 p-4 rounded-lg mb-5 border border-gray-200">
                                 <div className="flex justify-between items-center mb-4">
                                     <h3 className="font-bold text-gray-800 flex items-center gap-2"><Activity className="w-5 h-5 text-accent"/> Career Stats</h3>
                                 </div>
@@ -383,18 +442,75 @@ const ProfileView = ({ userProfile, dbPlayers, onViewStats, onSave, onLogout }: 
                         );
                     }
                     return (
-                        <div className="bg-gray-50 p-4 rounded-lg mb-6">
+                        <div className="bg-gray-50 p-4 rounded-lg mb-5">
                             <p className="text-sm text-gray-500 text-center italic">Play some matches with this exact profile name to see your stats here!</p>
                         </div>
                     );
                 })()}
 
-                <button
-                    onClick={onLogout}
-                    className="w-full py-3 border-2 border-red-100 text-red-600 font-bold rounded-lg hover:bg-red-50 flex items-center justify-center gap-2 transition-colors"
-                >
-                    <LogOut className="w-4 h-4" /> Sign Out
-                </button>
+                {/* Account Security & Cross-Browser Controls */}
+                <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 mb-5">
+                    <button
+                        type="button"
+                        onClick={() => setShowSecurityPanel(s => !s)}
+                        className="w-full flex items-center justify-between text-sm font-bold text-gray-800"
+                    >
+                        <span className="flex items-center gap-2">
+                            <KeyRound className="w-4 h-4 text-accent" /> Password &amp; Session Security
+                        </span>
+                        <span className="text-xs text-accent">{showSecurityPanel ? 'Hide' : 'Manage'}</span>
+                    </button>
+
+                    {showSecurityPanel && (
+                        <div className="mt-4 space-y-3 pt-3 border-t border-gray-200">
+                            <p className="text-xs text-gray-500">
+                                Set or update your password (bcrypt/scrypt protected across all browsers).
+                            </p>
+                            <input
+                                type="password"
+                                value={newPassword}
+                                onChange={(e) => setNewPassword(e.target.value)}
+                                placeholder="New strong password (8+ chars, A-z, 0-9, !@#)"
+                                className="w-full p-2.5 text-sm border border-gray-300 rounded-lg outline-none focus:border-accent"
+                            />
+                            <input
+                                type="password"
+                                value={confirmNewPassword}
+                                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                                placeholder="Confirm new password"
+                                className="w-full p-2.5 text-sm border border-gray-300 rounded-lg outline-none focus:border-accent"
+                            />
+                            {newPassword.length > 0 && (
+                                <p className={`text-xs font-semibold ${passwordCheck.isValid ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                    Strength: {passwordCheck.label} {!passwordCheck.isValid && `— ${passwordCheck.errors[0]}`}
+                                </p>
+                            )}
+                            <button
+                                type="button"
+                                disabled={updatingPassword}
+                                onClick={handlePasswordUpdate}
+                                className="w-full py-2.5 bg-accent text-white text-sm font-bold rounded-lg hover:opacity-95 disabled:opacity-50"
+                            >
+                                {updatingPassword ? 'Updating...' : 'Update Password'}
+                            </button>
+                        </div>
+                    )}
+                </div>
+
+                <div className="space-y-2.5">
+                    <button
+                        onClick={() => onLogout('local')}
+                        className="w-full py-3 border-2 border-red-200 text-red-600 font-bold rounded-lg hover:bg-red-50 flex items-center justify-center gap-2 transition-colors"
+                    >
+                        <LogOut className="w-4 h-4" /> Sign Out (This Browser)
+                    </button>
+                    <button
+                        onClick={() => onLogout('global')}
+                        className="w-full py-2 text-xs font-semibold text-gray-500 hover:text-red-500 transition-colors"
+                    >
+                        Sign Out Across All Browsers &amp; Devices
+                    </button>
+                </div>
             </div>
         )
     }
@@ -824,12 +940,14 @@ const AppInner = () => {
 
     // ─── Auth State ───────────────────────────────────────────────────────────
     const [authUser, setAuthUser] = useState<{ id: string; email: string } | null>(null);
+    const [authMeta, setAuthMeta] = useState<{ providers: string[]; emailVerified: boolean; lastSignInAt?: string } | null>(null);
     const [isAuthLoading, setIsAuthLoading] = useState(true);
-    // Detects Google OAuth redirect — hash contains access_token before Supabase exchanges it
+    // Detects Google OAuth / PKCE redirect before Supabase exchanges the code/token
     const [isOAuthRedirect, setIsOAuthRedirect] = useState(() =>
         window.location.hash.includes('access_token') ||
         window.location.hash.includes('error_description') ||
-        new URLSearchParams(window.location.search).get('code') !== null
+        new URLSearchParams(window.location.search).get('code') !== null ||
+        new URLSearchParams(window.location.search).get('error_description') !== null
     );
 
     // ─── App Data State ───────────────────────────────────────────────────────
@@ -858,6 +976,8 @@ const AppInner = () => {
     const [historyFilter, setHistoryFilter] = useState<'ALL' | 'SINGLE' | 'SERIES' | 'TOURNAMENTS'>('ALL');
     const [undoStack, setUndoStack] = useState<Match[]>([]);
     const [showAuthModal, setShowAuthModal] = useState(false);
+    const [authModalMode, setAuthModalMode] = useState<AuthMode>('LOGIN');
+    const isRecoveryFlowRef = React.useRef(false);
 
     // Timeline Edit state
     const [editingHistoricalBall, setEditingHistoricalBall] = useState<Ball | null>(null);
@@ -992,33 +1112,88 @@ const AppInner = () => {
 
     // ─── Auth listener (runs once on mount) ───────────────────────────────────
     useEffect(() => {
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        const oauthError = searchParams.get('error_description') || hashParams.get('error_description');
+        if (oauthError) {
+            toast(decodeURIComponent(oauthError.replace(/\+/g, ' ')), 'error');
+            window.history.replaceState(null, '', window.location.pathname);
+            setIsOAuthRedirect(false);
+        }
+
+        const extractMeta = (user: any) => ({
+            providers: Array.isArray(user?.app_metadata?.providers)
+                ? user.app_metadata.providers
+                : [user?.app_metadata?.provider || 'email'],
+            emailVerified: Boolean(user?.email_confirmed_at),
+            lastSignInAt: user?.last_sign_in_at,
+        });
+
         supabase.auth.getSession().then(({ data: { session } }) => {
             if (session?.user) {
                 setAuthUser({ id: session.user.id, email: session.user.email ?? '' });
+                setAuthMeta(extractMeta(session.user));
+                setSocketAuthToken(session.access_token);
                 loadUserData(session.user);
+            } else {
+                setSocketAuthToken(null);
             }
             setIsAuthLoading(false);
             setIsOAuthRedirect(false);
-            // Clean up OAuth hash/params from URL after exchange
             if (window.location.hash.includes('access_token') || new URLSearchParams(window.location.search).get('code')) {
                 window.history.replaceState(null, '', window.location.pathname);
             }
         });
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if (event === 'PASSWORD_RECOVERY') {
+                isRecoveryFlowRef.current = true;
+                if (session?.user) {
+                    setAuthUser({ id: session.user.id, email: session.user.email ?? '' });
+                    setAuthMeta(extractMeta(session.user));
+                    setSocketAuthToken(session.access_token);
+                }
+                setAuthModalMode('RESET_PASSWORD');
+                setShowAuthModal(true);
+                setIsOAuthRedirect(false);
+                return;
+            }
+
             if (session?.user) {
                 setAuthUser({ id: session.user.id, email: session.user.email ?? '' });
+                setAuthMeta(extractMeta(session.user));
+                setSocketAuthToken(session.access_token);
                 loadUserData(session.user);
-                setShowAuthModal(false); // auto-close auth modal on successful OAuth login
+                if (!isRecoveryFlowRef.current) {
+                    setShowAuthModal(false);
+                }
             } else {
+                isRecoveryFlowRef.current = false;
                 setAuthUser(null);
+                setAuthMeta(null);
+                setSocketAuthToken(null);
             }
             if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED') {
                 setIsOAuthRedirect(false);
             }
         });
-        return () => subscription.unsubscribe();
-    }, [loadUserData]);
+
+        // Cross-tab auth synchronization across open browser tabs
+        const handleStorageSync = (e: StorageEvent) => {
+            if (e.key === AUTH_STORAGE_KEY && !e.newValue) {
+                setAuthUser(null);
+                setAuthMeta(null);
+                setUserProfile(null);
+                setSocketAuthToken(null);
+            }
+        };
+        window.addEventListener('storage', handleStorageSync);
+
+        return () => {
+            subscription.unsubscribe();
+            window.removeEventListener('storage', handleStorageSync);
+        };
+    }, [loadUserData, toast]);
 
     // ─── Process Pending Join Team ───────────────────────────────────────────
     useEffect(() => {
@@ -1145,9 +1320,11 @@ const AppInner = () => {
     }, [match]);
 
     // ─── Logout ───────────────────────────────────────────────────────────────
-    const handleLogout = async () => {
-        await supabase.auth.signOut();
+    const handleLogout = async (scope: 'local' | 'global' = 'local') => {
+        await supabase.auth.signOut({ scope });
+        setSocketAuthToken(null);
         setAuthUser(null);
+        setAuthMeta(null);
         setMatch(null);
         setHistory([]);
         setUserProfile(null);
@@ -1159,7 +1336,10 @@ const AppInner = () => {
         setActiveTournament(null);
         setActiveTournamentFixture(null);
         setView('HOME');
+        const savedTheme = localStorage.getItem('arcricinfo_theme');
         localStorage.clear();
+        if (savedTheme) localStorage.setItem('arcricinfo_theme', savedTheme);
+        toast(scope === 'global' ? 'Signed out across all browsers & devices.' : 'Signed out cleanly.', 'info');
     };
 
     const saveToHistory = (completedMatch: Match) => {
@@ -1904,6 +2084,7 @@ const AppInner = () => {
                     <ProfileView
                         userProfile={userProfile}
                         dbPlayers={dbPlayers}
+                        authMeta={authMeta}
                         onViewStats={(player) => {
                             setSelectedPlayer(player);
                             setView('PLAYER_PROFILE');
@@ -3027,12 +3208,23 @@ const AppInner = () => {
 
             {/* Auth Modal Overlay */}
             {showAuthModal && (
-                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4" onClick={() => setShowAuthModal(false)}>
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4" onClick={() => { isRecoveryFlowRef.current = false; setShowAuthModal(false); setAuthModalMode('LOGIN'); }}>
                     <div className="relative max-w-md w-full max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl" onClick={e => e.stopPropagation()}>
-                        <button onClick={() => setShowAuthModal(false)} className="absolute top-4 right-4 z-50 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors">
+                        <button onClick={() => { isRecoveryFlowRef.current = false; setShowAuthModal(false); setAuthModalMode('LOGIN'); }} className="absolute top-4 right-4 z-50 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors">
                             <X className="w-4 h-4 text-white" />
                         </button>
-                        <AuthScreen onAuthSuccess={() => setShowAuthModal(false)} />
+                        <AuthScreen
+                            initialMode={authModalMode}
+                            onPasswordResetComplete={() => {
+                                isRecoveryFlowRef.current = false;
+                                setAuthModalMode('LOGIN');
+                            }}
+                            onAuthSuccess={() => {
+                                isRecoveryFlowRef.current = false;
+                                setAuthModalMode('LOGIN');
+                                setShowAuthModal(false);
+                            }}
+                        />
                     </div>
                 </div>
             )}

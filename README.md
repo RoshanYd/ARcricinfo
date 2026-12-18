@@ -17,9 +17,12 @@ ARcricinfo is a comprehensive tool designed for cricket enthusiasts, tournament 
   5. 🍦 **Creamy Theme:** Vintage Lord's & Test match warm ivory parchment with mahogany leather notes.
 - **Flawless Contrast:** Every batsman card, bowling card, table, modal, and badge dynamically adapts for 100% legibility in all themes.
 
-### 🔐 Multi-Provider Authentication
-- **Continue with Google:** One-tap OAuth 2.0 integration via Supabase with automatic avatar and profile provisioning.
-- **Mobile & Email Sign-in:** Support for password-based, OTP verification, and account recovery flows.
+### 🔐 Security & Cross-Browser Authentication
+- **Continue with Google (OAuth 2.0 + PKCE):** S256 PKCE authorization code flow via Supabase with automatic avatar/profile provisioning and clean URL cleanup.
+- **Email & Password + Email OTP Auth:** Real Supabase Auth password sign-up/sign-in, email verification resend, passwordless Email OTP codes, and interactive `PASSWORD_RECOVERY` reset flows.
+- **Strong Password Policy & Hashing:** Client-side real-time strength meter (8+ chars, upper/lowercase, number, special char, common-password rejection) paired with Supabase bcrypt hashing and backend salted `scrypt` (`N=16384`, constant-time `timingSafeEqual`) utilities.
+- **Cross-Browser Resilience:** Custom storage adapter (`localStorage` -> `sessionStorage` -> in-memory fallback) for strict privacy browsers (Safari Private, Firefox Strict), cross-tab logout sync via `storage` events, and local vs. global ("all browsers & devices") sign-out.
+- **Backend API & Socket Security:** Bearer JWT verification (`requireAuth`) preventing IDOR spoofing, authenticated Socket.IO broadcasts, CORS allowlisting, HTTP security headers (`X-Frame-Options`, `nosniff`, `Referrer-Policy`), and sliding-window rate limiting.
 
 ### 🏏 Match Scoring & Engine
 - **Dynamic Squad Size & All-Out Rules:** Authentic cricket match rules adapting automatically to any squad size $N$ (from 2 to 25 players per side). A side is ruled **All Out** when $N - 1$ wickets fall (as standard cricket requires 2 batsmen on the field, so a single batsman cannot bat alone). No player selection modal is ever shown when all batsmen are out; the engine immediately transitions from Innings 1 to Innings 2 with target calculation, or concludes the match with victory margins in Innings 2.
