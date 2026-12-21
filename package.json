@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node backend/node_modules/tsx/dist/cli.mjs --test tests/01-functional-cricket-engine.test.ts tests/02-security-and-auth.test.ts tests/03-nonfunctional-performance-load.test.ts tests/04-usability-regression-static.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.97.0",

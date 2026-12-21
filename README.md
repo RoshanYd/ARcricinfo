@@ -78,6 +78,28 @@ Visit `http://localhost:3001` to see ARcricinfo in action.
 
 ---
 
+## 🧪 Software Testing & Quality Assurance (QA)
+
+ARcricinfo includes an enterprise-grade STLC / QA suite built for large-scale reliability and interview showcase:
+
+- **Master Test Plan (IEEE 829):** [`qa/01-TEST_PLAN.md`](./qa/01-TEST_PLAN.md)
+- **Requirements Traceability Matrix (RTM):** [`qa/02-REQUIREMENTS_TRACEABILITY_MATRIX.md`](./qa/02-REQUIREMENTS_TRACEABILITY_MATRIX.md)
+- **Test Cases Repository (Functional, Regression, Security, Load, Usability, Cross-Browser):** [`qa/03-TEST_CASES.md`](./qa/03-TEST_CASES.md)
+- **Bug Tracking & RCA Defect Register:** [`qa/04-BUG_TRACKING_LOG.md`](./qa/04-BUG_TRACKING_LOG.md)
+- **QA Execution Summary Report:** [`qa/05-QA_EXECUTION_REPORT.md`](./qa/05-QA_EXECUTION_REPORT.md)
+
+### Run Automated QA Suites
+```bash
+npm test
+```
+Executes all **6 automated test suites (`tests/*.test.ts`)** covering:
+- **Functional & BVA Cricket Rules:** $N-1$ All-Out squad logic, Strike Rate/Economy/NRR, Tournament Brackets, Career Badges.
+- **Security & Integration:** Salted `scrypt` hashing, Password Policy, JWT `requireAuth` IDOR protection, Socket.IO auth guards, CORS & Security Headers, PKCE S256 & Cross-Browser fallback.
+- **Non-Functional Load & Stress:** `/health` latency SLA (`<200ms` p95), `50` concurrent burst load, and `429` Brute-Force Rate Limiting.
+- **Usability, Regression & Infra:** 5-Theme contrast rules, modal hover safety, `.gitignore`/`.dockerignore` secrets hygiene, and Docker/Kubernetes manifest verification.
+
+---
+
 ## 🌐 100% Free Production Deployment
 
 For complete, zero-cost production deployment instructions with WebSockets, PWA, and Database:
