@@ -82,9 +82,9 @@ Visit `http://localhost:3001` to see ARcricinfo in action.
 
 ARcricinfo includes an enterprise-grade STLC / QA suite built for large-scale reliability and interview showcase:
 
-- **Master Test Plan (IEEE 829):** [`qa/01-TEST_PLAN.md`](./qa/01-TEST_PLAN.md)
+- **Master Test Plan (IEEE 829):** [`qa/01-TEST_PLAN.md`](./qa/01-TEST_PLAN.md) · [`qa/01-TEST_PLAN.csv`](./qa/01-TEST_PLAN.csv)
 - **Requirements Traceability Matrix (RTM):** [`qa/02-REQUIREMENTS_TRACEABILITY_MATRIX.md`](./qa/02-REQUIREMENTS_TRACEABILITY_MATRIX.md)
-- **Test Cases Repository (Functional, Regression, Security, Load, Usability, Cross-Browser):** [`qa/03-TEST_CASES.md`](./qa/03-TEST_CASES.md)
+- **Test Cases Repository (Functional, Regression, Security, Load, Usability, Cross-Browser):** [`qa/03-TEST_CASES.md`](./qa/03-TEST_CASES.md) · [`qa/03-TEST_CASES.csv`](./qa/03-TEST_CASES.csv)
 - **Bug Tracking & RCA Defect Register:** [`qa/04-BUG_TRACKING_LOG.md`](./qa/04-BUG_TRACKING_LOG.md)
 - **QA Execution Summary Report:** [`qa/05-QA_EXECUTION_REPORT.md`](./qa/05-QA_EXECUTION_REPORT.md)
 
