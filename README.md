@@ -87,6 +87,7 @@ ARcricinfo includes an enterprise-grade STLC / QA suite built for large-scale re
 - **Test Cases Repository (Functional, Regression, Security, Load, Usability, Cross-Browser):** [`qa/03-TEST_CASES.md`](./qa/03-TEST_CASES.md) · [`qa/03-TEST_CASES.csv`](./qa/03-TEST_CASES.csv)
 - **Bug Tracking & RCA Defect Register:** [`qa/04-BUG_TRACKING_LOG.md`](./qa/04-BUG_TRACKING_LOG.md)
 - **QA Execution Summary Report:** [`qa/05-QA_EXECUTION_REPORT.md`](./qa/05-QA_EXECUTION_REPORT.md)
+- **Full-Stack & Associate QA Interview Prep Guide:** [`InterviewPrep.md`](./InterviewPrep.md)
 
 ### Run Automated QA Suites
 ```bash
